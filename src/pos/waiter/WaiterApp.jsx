@@ -59,7 +59,7 @@ export default function WaiterApp() {
         {backend && (
           <Routes>
             <Route index element={<TableGrid backend={backend} carts={carts} />} />
-            <Route path="masa/:tableId" element={<TableView backend={backend} catalog={catalog} carts={carts} dispatchCart={dispatchCart} />} />
+            <Route path="masa/:tableId" element={<TableView backend={backend} catalog={catalog} carts={carts} dispatchCart={dispatchCart} staffRole={staff?.role ?? null} />} />
             <Route path="*" element={<Navigate to="." replace />} />
           </Routes>
         )}

@@ -42,9 +42,13 @@ function OrderTicket({ order, now, busy, onAdvance }) {
 
       <ul className="kt-items">
         {order.items.map((item, index) => (
-          <li key={index}>
+          <li key={index} className={item.quantity === 0 ? 'kt-item-removed' : undefined}>
             <span className="kt-qty">{item.quantity}×</span>
-            <span className="kt-item-name">{item.name}{item.note && <em>{item.note}</em>}</span>
+            <span className="kt-item-name">
+              {item.name}{item.note && <em>{item.note}</em>}
+              {/* Garson adisyondan kaldırdıysa mutfak da görür: hazırlanmayacak adet. */}
+              {item.removedQuantity > 0 && <strong className="kt-removed">{item.quantity === 0 ? 'Kaldırıldı — hazırlamayın' : `${item.removedQuantity} adet kaldırıldı`}</strong>}
+            </span>
           </li>
         ))}
       </ul>

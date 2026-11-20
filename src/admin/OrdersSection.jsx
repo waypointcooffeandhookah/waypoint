@@ -51,7 +51,7 @@ export default function OrdersSection() {
               <time>{formatClock(order.created_at)}</time>
               <span className={`pos-status pos-status-${order.status}`}>{STATUS_LABELS[order.status]}</span>
             </div>
-            <p>{[...order.order_items].sort((a, b) => a.position - b.position).map(item => `${item.quantity}× ${item.item_name}`).join(' · ')}</p>
+            <p>{order.order_items.filter(item => item.quantity > 0).sort((a, b) => a.position - b.position).map(item => `${item.quantity}× ${item.item_name}`).join(' · ')}</p>
             <em>{formatCents(Number(order.subtotal_cents))}</em>
           </li>
         ))}

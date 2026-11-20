@@ -44,3 +44,60 @@ export function paymentProblem(amountCents, balanceCents) {
   if (amountCents > balanceCents) return 'overpayment'
   return null
 }
+
+// ── Ürün kalemleri: kaldırma ve ürün seçerek ödeme ─────────────
+// Sunucu kuralının aynası (void_bill_item / record_item_payment); asıl karar sunucudadır.
+
+// İptal edilmemiş siparişlerin kalemleri: kalan, ödenen, kaldırılan ve ödenebilir adet.
+export function billLines(bill) {
+  if (!bill) return []
+  const paid = new Map()
+  for (const payment of bill.payments ?? []) {
+    for (const allocation of payment.items ?? []) paid.set(allocation.itemId, (paid.get(allocation.itemId) ?? 0) + allocation.quantity)
+  }
+  return bill.orders.filter(order => order.status !== 'cancelled').flatMap(order => order.items
+    .filter(item => item.id)
+    .map(item => {
+      const paidQuantity = paid.get(item.id) ?? 0
+      return {
+        id: item.id, orderId: order.id, orderNumber: order.orderNumber, orderStatus: order.status, name: item.name, note: item.note ?? null,
+        unitPriceCents: item.unitPriceCents, quantity: item.quantity, orderedQuantity: item.orderedQuantity ?? item.quantity,
+        removedQuantity: (item.orderedQuantity ?? item.quantity) - item.quantity, paidQuantity,
+        unpaidQuantity: Math.max(0, item.quantity - paidQuantity),
+      }
+    }))
+}
+
+// Ürün seçmeden alınan tahsilat: hiçbir kaleme dağıtılmaz, ayrıca gösterilir.
+export function allocationTotals(bill) {
+  let allocated = 0
+  for (const payment of bill?.payments ?? []) for (const allocation of payment.items ?? []) allocated += allocation.amountCents
+  return { allocated, unallocated: Math.max(0, (bill?.paidCents ?? 0) - allocated) }
+}
+
+// selection: { [kalemId]: adet } → sunucuya giden satırlar ve otomatik toplam.
+export function selectionLines(lines, selection) {
+  return lines.filter(line => selection[line.id] > 0).map(line => ({ line, quantity: selection[line.id] }))
+}
+export const selectionTotal = (lines, selection) => selectionLines(lines, selection).reduce((sum, { line, quantity }) => sum + line.unitPriceCents * quantity, 0)
+
+export function itemPaymentProblem(lines, selection, balanceCents) {
+  const chosen = selectionLines(lines, selection)
+  if (!chosen.length) return 'empty_selection'
+  if (chosen.some(({ line, quantity }) => !Number.isInteger(quantity) || quantity > line.unpaidQuantity)) return 'item_already_paid'
+  if (selectionTotal(lines, selection) > balanceCents) return 'overpayment'
+  return null
+}
+
+// Yeni (mutfak başlamamış) siparişte garson; sonrasında yalnızca Admin/Müdür, nedenle (update_order_status ile aynı).
+export const VOID_ANY_STATUS_ROLES = ['admin', 'manager']
+export const canVoidLine = (line, role) => line.unpaidQuantity > 0 && line.quantity > 0 && (line.orderStatus === 'new' || VOID_ANY_STATUS_ROLES.includes(role))
+export const voidNeedsReason = line => line.orderStatus !== 'new'
+
+export function voidProblem(line, quantity, bill, role) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > line.quantity) return 'invalid_quantity'
+  if (line.orderStatus !== 'new' && !VOID_ANY_STATUS_ROLES.includes(role)) return 'forbidden'
+  if (quantity > line.unpaidQuantity) return 'item_paid'
+  if (line.unitPriceCents * quantity > bill.balanceCents) return 'below_paid'
+  return null
+}

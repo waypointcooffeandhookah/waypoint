@@ -12,16 +12,38 @@ const TABLES = Array.from({ length: 12 }, (_, i) => ({ id: `demo-masa-${i + 1}`,
 const QR_RATE_LIMIT = 12
 const QR_RATE_WINDOW_MS = 5 * 60000
 
-export function createDemoBackend({ catalogItems = [], latencyMs = 450, now = () => Date.now(), store = createDemoStore() } = {}) {
+// Demo kalemleri gerçek order_items gibi: kimlik, birim fiyat, ilk adet (orderedQuantity) ve kalan adet (quantity).
+// Önceki sürümün tarayıcıda kalmış kayıtları okunurken tamamlanır.
+function normalizeState(state) {
+  for (const bill of Object.values(state?.bills ?? {})) {
+    bill.payments ??= []
+    bill.voids ??= []
+    for (const payment of bill.payments) payment.items ??= []
+    for (const order of bill.orders) {
+      order.items.forEach((item, index) => {
+        item.id ??= `${order.id}-k${index + 1}`
+        item.orderedQuantity ??= item.quantity
+        item.unitPriceCents ??= item.quantity ? Math.round(item.lineTotalCents / item.quantity) : 0
+      })
+    }
+  }
+  return state
+}
+
+export function createDemoBackend({ catalogItems = [], latencyMs = 450, now = () => Date.now(), store = createDemoStore(), staffRole = 'waiter' } = {}) {
   const byId = new Map(catalogItems.map(item => [item.id, item]))
 
   function createOrder(state, tableId, source, lines, note, key, createdAt = now()) {
-    const items = lines.map(line => {
+    const id = `demo-siparis-${++state.orderNumber}`
+    const items = lines.map((line, index) => {
       const item = byId.get(line.menuItemId)
-      return { name: item.name, quantity: line.quantity, lineTotalCents: item.priceCents * line.quantity, note: line.note || null }
+      return {
+        id: `${id}-k${index + 1}`, name: item.name, unitPriceCents: item.priceCents, quantity: line.quantity, orderedQuantity: line.quantity,
+        lineTotalCents: item.priceCents * line.quantity, note: line.note || null,
+      }
     })
     const order = {
-      id: `demo-siparis-${++state.orderNumber}`, orderNumber: state.orderNumber, idempotencyKey: key, key, source, status: 'new', createdAt, updatedAt: createdAt,
+      id, orderNumber: state.orderNumber, idempotencyKey: key, key, source, status: 'new', createdAt, updatedAt: createdAt,
       note: note || null, items, subtotalCents: items.reduce((sum, item) => sum + item.lineTotalCents, 0), demo: true,
     }
     state.bills[tableId] ??= { billId: `demo-adisyon-${tableId}`, openedAt: createdAt, orders: [], paidCents: 0, payments: [] }
@@ -44,10 +66,12 @@ export function createDemoBackend({ catalogItems = [], latencyMs = 450, now = ()
   }
 
   const transact = fn => store.update(current => {
-    const state = current ?? initialState()
+    const state = normalizeState(current ?? initialState())
     return { state, result: fn(state) }
   })
-  const load = async () => store.read() ?? transact(state => state)
+  const load = async () => { const state = store.read(); return state ? normalizeState(state) : transact(s => s) }
+  const findBill = (state, billId) => Object.values(state.bills).find(bill => bill.billId === billId)
+  const paidQuantity = (bill, itemId) => bill.payments.reduce((sum, payment) => sum + (payment.items.find(a => a.itemId === itemId)?.quantity ?? 0), 0)
   const allOrders = state => Object.entries(state.bills).flatMap(([tableId, bill]) => bill.orders.map(order => ({ tableId, order })))
 
   const summarize = bill => {
@@ -106,22 +130,81 @@ export function createDemoBackend({ catalogItems = [], latencyMs = 450, now = ()
       await wait(latencyMs / 3)
       const bill = (await load()).bills[tableId]
       if (!bill) return null
-      return { billId: bill.billId, sessionId: bill.billId, openedAt: bill.openedAt, ...summarize(bill), orders: bill.orders, payments: bill.payments ?? [] }
+      return { billId: bill.billId, sessionId: bill.billId, openedAt: bill.openedAt, ...summarize(bill), orders: bill.orders, payments: bill.payments, itemOps: true }
     },
 
     async recordBillPayment(billId, amountCents, method, key) {
       await wait(latencyMs / 2)
       return transact(state => {
-        const bill = Object.values(state.bills).find(item => item.billId === billId)
+        const bill = findBill(state, billId)
         if (!bill) return { state: 'rejected', code: 'bill_closed' }
-        bill.payments ??= []
         if (bill.payments.some(payment => payment.key === key)) return { state: 'confirmed' }
         if (!['cash', 'card'].includes(method)) return { state: 'rejected', code: 'invalid_method' }
         if (!(amountCents > 0)) return { state: 'rejected', code: 'invalid_amount' }
         if (amountCents > summarize(bill).balanceCents) return { state: 'rejected', code: 'overpayment' }
-        bill.payments.push({ id: `demo-odeme-${bill.payments.length + 1}`, key, amountCents, method, createdAt: now() })
+        bill.payments.push({ id: `demo-odeme-${bill.payments.length + 1}`, key, amountCents, method, createdAt: now(), items: [] })
         bill.paidCents += amountCents
         return { state: 'confirmed' }
+      })
+    },
+
+    // record_item_payment karşılığı: tutar kalemlerden hesaplanır, onaylanan tutarla aynı olmalı.
+    async recordItemPayment(billId, items, method, key, expectedCents) {
+      await wait(latencyMs / 2)
+      return transact(state => {
+        const bill = findBill(state, billId)
+        if (!bill) return { state: 'rejected', code: 'bill_closed' }
+        if (bill.payments.some(payment => payment.key === key)) return { state: 'confirmed' }
+        if (!['cash', 'card'].includes(method)) return { state: 'rejected', code: 'invalid_method' }
+        if (!items?.length) return { state: 'rejected', code: 'empty_selection' }
+        if (new Set(items.map(item => item.itemId)).size !== items.length) return { state: 'rejected', code: 'invalid_line' }
+        const allocations = []
+        for (const { itemId, quantity } of items) {
+          if (!Number.isInteger(quantity) || quantity < 1) return { state: 'rejected', code: 'invalid_quantity' }
+          const line = bill.orders.filter(order => order.status !== 'cancelled').flatMap(order => order.items).find(item => item.id === itemId)
+          if (!line) return { state: 'rejected', code: 'item_not_found' }
+          if (quantity > line.quantity - paidQuantity(bill, itemId)) return { state: 'rejected', code: 'item_already_paid' }
+          allocations.push({ itemId, quantity, amountCents: line.unitPriceCents * quantity })
+        }
+        const amountCents = allocations.reduce((sum, a) => sum + a.amountCents, 0)
+        if (!(amountCents > 0)) return { state: 'rejected', code: 'invalid_amount' }
+        if (amountCents !== expectedCents) return { state: 'rejected', code: 'amount_changed' }
+        if (amountCents > summarize(bill).balanceCents) return { state: 'rejected', code: 'overpayment' }
+        bill.payments.push({ id: `demo-odeme-${bill.payments.length + 1}`, key, amountCents, method, createdAt: now(), items: allocations })
+        bill.paidCents += amountCents
+        return { state: 'confirmed' }
+      })
+    },
+
+    // void_bill_item karşılığı: kalan adet düşer, ilk adet ve kayıt kalır. Garson yalnızca "Yeni" siparişte kaldırır.
+    async voidBillItem(itemId, quantity, reason, key) {
+      await wait(latencyMs / 2)
+      return transact(state => {
+        const bill = Object.values(state.bills).find(b => b.orders.some(order => order.items.some(item => item.id === itemId)))
+        if (!bill) return { state: 'rejected', code: 'item_not_found' }
+        if (bill.voids.some(entry => entry.key === key)) return { state: 'confirmed' }
+        const order = bill.orders.find(o => o.items.some(item => item.id === itemId))
+        const line = order.items.find(item => item.id === itemId)
+        const cleanReason = String(reason ?? '').trim() || null
+        if (order.status === 'cancelled') return { state: 'rejected', code: 'order_cancelled' }
+        if (order.status !== 'new') {
+          if (!['admin', 'manager'].includes(staffRole)) return { state: 'rejected', code: 'forbidden' }
+          if (!cleanReason) return { state: 'rejected', code: 'reason_required' }
+        }
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > line.quantity) return { state: 'rejected', code: 'invalid_quantity' }
+        if (quantity > line.quantity - paidQuantity(bill, itemId)) return { state: 'rejected', code: 'item_paid' }
+        const amountCents = line.unitPriceCents * quantity
+        if (amountCents > summarize(bill).balanceCents) return { state: 'rejected', code: 'below_paid' }
+        line.quantity -= quantity
+        line.lineTotalCents = line.unitPriceCents * line.quantity
+        order.subtotalCents = order.items.reduce((sum, item) => sum + item.lineTotalCents, 0)
+        order.updatedAt = now()
+        bill.voids.push({ key, itemId, orderId: order.id, quantity, amountCents, orderStatus: order.status, reason: cleanReason, createdAt: now() })
+        if (order.items.every(item => item.quantity === 0)) {
+          order.status = 'cancelled'
+          order.cancelReason = 'Tüm ürünler adisyondan kaldırıldı'
+        }
+        return { state: 'confirmed', order: { remaining_quantity: line.quantity, order_status: order.status } }
       })
     },
 
@@ -156,7 +239,10 @@ export function createDemoBackend({ catalogItems = [], latencyMs = 450, now = ()
       const since = now() - SERVED_WINDOW_MS
       return allOrders(await load())
         .filter(({ order }) => ['new', 'preparing', 'ready'].includes(order.status) || (order.status === 'served' && order.updatedAt >= since))
-        .map(({ tableId, order }) => ({ ...order, tableId, tableLabel: TABLES.find(table => table.id === tableId)?.label ?? tableId }))
+        .map(({ tableId, order }) => ({
+          ...order, tableId, tableLabel: TABLES.find(table => table.id === tableId)?.label ?? tableId,
+          items: order.items.map(item => ({ ...item, removedQuantity: item.orderedQuantity - item.quantity })),
+        }))
         .sort((a, b) => a.createdAt - b.createdAt)
     },
 
@@ -168,7 +254,7 @@ export function createDemoBackend({ catalogItems = [], latencyMs = 450, now = ()
         .map(({ tableId, order }) => ({
           id: `ready-${order.id}`, orderId: order.id, orderNumber: order.orderNumber, status: order.status, source: order.source,
           tableId, tableLabel: TABLES.find(table => table.id === tableId)?.label ?? tableId, at: order.readyAt,
-          items: order.items.map(item => ({ name: item.name, quantity: item.quantity })),
+          items: order.items.filter(item => item.quantity > 0).map(item => ({ name: item.name, quantity: item.quantity })),
         }))
     },
 
@@ -195,7 +281,7 @@ export function createDemoBackend({ catalogItems = [], latencyMs = 450, now = ()
           const wanted = new Set(keys)
           return allOrders(await load())
             .filter(({ tableId: id, order }) => id === tableId && wanted.has(order.idempotencyKey))
-            .map(({ order }) => ({ ...order, key: order.idempotencyKey }))
+            .map(({ order }) => ({ ...order, key: order.idempotencyKey, items: order.items.filter(item => item.quantity > 0) }))
             .sort((a, b) => a.createdAt - b.createdAt)
         },
         subscribe: (onChange, onConnection) => {

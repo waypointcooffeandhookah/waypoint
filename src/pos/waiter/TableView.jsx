@@ -15,7 +15,7 @@ import BillPanel from './BillPanel'
 
 const REFRESH_MS = 15000
 
-export default function TableView({ backend, catalog, carts, dispatchCart }) {
+export default function TableView({ backend, catalog, carts, dispatchCart, staffRole = null }) {
   const { tableId } = useParams()
   const cart = carts[tableId] ?? emptyCart
   const navigate = useNavigate()
@@ -76,6 +76,44 @@ export default function TableView({ backend, catalog, carts, dispatchCart }) {
     else toast.error(statusErrorMessage(result.code))
     loadBill()
   }, [backend, bill, paying, loadBill])
+
+  // Ürün seçerek ödeme: aynı seçim + yöntemle tekrar denemede aynı anahtar (sunucuda çift kayıt ve çift ödeme olmaz).
+  const payItems = useCallback(async (chosen, totalCents, method, done) => {
+    if (!bill || paying) return
+    const summary = chosen.map(({ line, quantity }) => `${quantity}× ${line.name}`).join(', ')
+    if (!window.confirm(`${summary}\n${formatCents(totalCents)} ${METHOD_LABELS[method].toLowerCase()} olarak alındı mı?`)) return
+    const items = chosen.map(({ line, quantity }) => ({ itemId: line.id, quantity }))
+    const signature = JSON.stringify({ billId: bill.billId, items, method, totalCents })
+    const previous = pendingPayment.current
+    const key = previous?.signature === signature ? previous.key : randomUUID()
+    pendingPayment.current = { signature, key }
+    setPaying(method)
+    let result
+    try { result = await backend.recordItemPayment(bill.billId, items, method, key, totalCents) } catch { result = { state: 'error' } } finally { setPaying(null) }
+    if (result.state === 'error') { toast.error('Bağlantı sorunu: ödeme doğrulanamadı. Aynı seçimle tekrar deneyin; çift kayıt oluşmaz.'); return }
+    pendingPayment.current = null
+    if (result.state === 'confirmed') { toast.success(`${summary}: ${formatCents(totalCents)} alındı`); done?.() }
+    else toast.error(statusErrorMessage(result.code))
+    loadBill()
+  }, [backend, bill, paying, loadBill])
+
+  // Ürün kaldırma / adet azaltma: onay VoidBox'ta alınır (ürün, adet, tutar görünür). Tekrar denemede aynı anahtar.
+  const [voiding, setVoiding] = useState(null)
+  const pendingVoid = useRef(null)
+  const voidItem = useCallback(async (line, quantity, reason, done) => {
+    if (voiding) return
+    const signature = `${line.id}:${quantity}:${line.quantity}`
+    const key = pendingVoid.current?.signature === signature ? pendingVoid.current.key : randomUUID()
+    pendingVoid.current = { signature, key }
+    setVoiding(line.id)
+    let result
+    try { result = await backend.voidBillItem(line.id, quantity, reason, key) } catch { result = { state: 'error' } } finally { setVoiding(null) }
+    if (result.state === 'error') { toast.error('Bağlantı sorunu: kaldırma doğrulanamadı. Tekrar deneyin; çift düşüş olmaz.'); return }
+    pendingVoid.current = null
+    if (result.state === 'confirmed') { toast.success(`${quantity} × ${line.name} adisyondan kaldırıldı`); done?.() }
+    else toast.error(statusErrorMessage(result.code))
+    loadBill()
+  }, [backend, voiding, loadBill])
 
   const closeBill = useCallback(async () => {
     if (!bill?.sessionId || closing) return
@@ -218,8 +256,10 @@ export default function TableView({ backend, catalog, carts, dispatchCart }) {
             {panel === 'cart'
               ? <CartPanel cart={cart} dispatch={dispatch} submitState={submitState} rejectCode={rejectCode}
                   demo={backend.mode === 'demo'} onSubmit={submit} onReconcile={reconcile} />
-              : <BillPanel bill={bill} error={billError} onServe={markServed}
-                  onPay={backend.recordBillPayment ? pay : null} onClose={backend.closeBill ? closeBill : null} paying={paying} closing={closing} />}
+              : <BillPanel bill={bill} error={billError} role={staffRole} onServe={markServed}
+                  onPay={backend.recordBillPayment ? pay : null} onPayItems={backend.recordItemPayment ? payItems : null}
+                  onVoid={backend.voidBillItem ? voidItem : null} voiding={voiding}
+                  onClose={backend.closeBill ? closeBill : null} paying={paying} closing={closing} />}
           </div>
         </aside>
       </div>

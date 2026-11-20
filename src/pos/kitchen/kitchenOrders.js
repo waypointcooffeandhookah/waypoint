@@ -39,6 +39,6 @@ export function mapKitchenOrder(row) {
     guestLabel: (Array.isArray(row.table_sessions) ? row.table_sessions[0] : row.table_sessions)?.guest_label ?? null,
     items: [...(row.order_items ?? [])]
       .sort((a, b) => a.position - b.position)
-      .map(item => ({ name: item.item_name, quantity: item.quantity, note: item.note })),
+      .map(item => ({ name: item.item_name, quantity: item.quantity, removedQuantity: (item.ordered_quantity ?? item.quantity) - item.quantity, note: item.note })),
   }
 }

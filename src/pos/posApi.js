@@ -53,3 +53,11 @@ export const updateOrderStatus = (orderId, status, reason) => call('update_order
 export const recordPayment = (billId, amountCents, method, idempotencyKey, note) =>
   call('record_payment', { p_bill_id: billId, p_amount_cents: amountCents, p_method: method, p_idempotency_key: idempotencyKey, p_note: note || null })
 export const closeTableSession = (sessionId, force = false) => call('close_table_session', { p_session_id: sessionId, p_force: force })
+// Ürün seçerek ödeme: yalnızca kalem kimliği ve adet gider; tutarı sunucu hesaplar, onaylanan tutarla karşılaştırır.
+export const recordItemPayment = (billId, items, method, idempotencyKey, expectedCents) =>
+  call('record_item_payment', {
+    p_bill_id: billId, p_items: items.map(({ itemId, quantity }) => ({ order_item_id: itemId, quantity })),
+    p_method: method, p_idempotency_key: idempotencyKey, p_expected_amount_cents: expectedCents,
+  })
+export const voidBillItem = (itemId, quantity, reason, idempotencyKey) =>
+  call('void_bill_item', { p_order_item_id: itemId, p_quantity: quantity, p_idempotency_key: idempotencyKey, p_reason: reason || null })

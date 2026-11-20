@@ -45,6 +45,7 @@ export async function createDb({ simpleRoles = false } = {}) {
   await db.exec(read('supabase/migrations/20261108090000_pos_session_label.sql'))
   await db.exec(read('supabase/migrations/20261109090000_menu_sort_order.sql'))
   await db.exec(read('supabase/migrations/20261110090000_staff_admin_sync.sql'))
+  await db.exec(read('supabase/migrations/20261112090000_bill_item_void_and_item_payments.sql'))
   // Rol sadeleştirme (yalnızca admin/waiter/kitchen) eski Müdür/Kasa testlerini bozmasın diye isteğe bağlı yüklenir.
   if (simpleRoles) await db.exec(read('supabase/migrations/20261111090000_staff_roles_simplify.sql'))
   // Mevcut kurulum betiği menü tablolarını Supabase varsayılan yetkileriyle bıraktığı için

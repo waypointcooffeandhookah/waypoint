@@ -78,6 +78,7 @@ export function summarizeRevenue({ orders = [], payments = [], onlinePaid = [] }
     bucket.sales += amount
     daily.set(day, bucket)
     for (const item of order.order_items ?? []) {
+      if (!Number(item.quantity)) continue // adisyondan tamamen kaldırılmış kalem
       const product = products.get(item.item_name) ?? { name: item.item_name, quantity: 0, sales: 0 }
       product.quantity += Number(item.quantity ?? 0)
       product.sales += cents(item.line_total_cents)

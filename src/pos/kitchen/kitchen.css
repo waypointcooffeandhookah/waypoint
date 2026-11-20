@@ -143,3 +143,8 @@
 .kt-handoff-note { margin: 8px 0 0; font-size: 0.8rem; font-weight: 700; color: var(--cream-gold); }
 
 .kt-guest { display: block; margin-top: 2px; font: 600 0.78rem 'Inter', sans-serif; color: var(--cream-gold); letter-spacing: 0; }
+
+/* Garson adisyondan kaldırdı: mutfak hazırlamaz. */
+.kt-removed { display: block; margin-top: 2px; font-size: 0.78rem; font-weight: 800; color: #ffb4a3; }
+.kt-item-removed .kt-qty { text-decoration: line-through; opacity: 0.6; }
+.kt-item-removed .kt-item-name { opacity: 0.75; }

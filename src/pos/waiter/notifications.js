@@ -20,7 +20,7 @@ export function mapNotificationRow(row) {
     tableId: order.table_id,
     tableLabel: order.restaurant_tables?.label ?? '',
     at: Date.parse(row.changed_at),
-    items: [...(order.order_items ?? [])].sort((a, b) => a.position - b.position).map(item => ({ name: item.item_name, quantity: item.quantity })),
+    items: (order.order_items ?? []).filter(item => item.quantity > 0).sort((a, b) => a.position - b.position).map(item => ({ name: item.item_name, quantity: item.quantity })),
   }
 }
 
