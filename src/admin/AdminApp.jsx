@@ -7,6 +7,7 @@ import AdminPage from '../pages/AdminPage'
 import DashboardSection from './DashboardSection'
 import OrdersSection from './OrdersSection'
 import SettingsSection from './SettingsSection'
+import { useKitchenEnabled } from '../pos/kitchenSetting'
 import StaffSection from './StaffSection'
 import TablesSection from './TablesSection'
 import '../pos/ui/pos.css'
@@ -31,6 +32,7 @@ export default function AdminApp() {
   const { section = '' } = useParams()
   const navigate = useNavigate()
   const [mode, setMode] = useState('loading')
+  const kitchenEnabled = useKitchenEnabled(mode === 'pos')
 
   useEffect(() => {
     let active = true
@@ -71,7 +73,7 @@ export default function AdminApp() {
               <Icon size={17} aria-hidden="true" /><span>{label}</span>
             </NavLink>
           ))}
-          <Link to="/mutfak" className="ad-nav-link ad-nav-kitchen"><ChefHat size={17} aria-hidden="true" /><span>Mutfak Ekranı</span></Link>
+          {kitchenEnabled && <Link to="/mutfak" className="ad-nav-link ad-nav-kitchen"><ChefHat size={17} aria-hidden="true" /><span>Mutfak Ekranı</span></Link>}
         </nav>
       </aside>
       <div className="ad-main">{current.element}</div>

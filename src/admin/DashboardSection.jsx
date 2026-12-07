@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { BLOCK_LABELS, startOfToday, summarizeOrders } from './adminData'
 import { useAdminSync } from './useAdminSync'
+import { useKitchenEnabled } from '../pos/kitchenSetting'
 
 function Stat({ value, label, to }) {
   return (
@@ -18,6 +19,7 @@ function Channel({ label, open }) {
 }
 
 export default function DashboardSection() {
+  const kitchenEnabled = useKitchenEnabled()
   const [data, setData] = useState(null)
   const [error, setError] = useState(false)
 
@@ -48,7 +50,7 @@ export default function DashboardSection() {
           {config.blocked && <p className="pos-alert pos-alert-warn ad-blocked" role="status"><strong>{BLOCK_LABELS[config.blocked]}.</strong> Müşteriler yeni sipariş veremiyor; garson siparişi sürüyor.</p>}
           <div className="ad-stats">
             <Stat value={summary.total} label="Bugünkü sipariş" to="/admin/siparisler" />
-            <Stat value={summary.new + summary.preparing} label="Mutfakta" to="/mutfak" />
+            {kitchenEnabled && <Stat value={summary.new + summary.preparing} label="Mutfakta" to="/mutfak" />}
             <Stat value={summary.ready} label="Hazır, bekliyor" to="/admin/siparisler" />
             <Stat value={data.openTables} label="Açık masa" to="/admin/masalar" />
             <Stat value={data.activeOnline} label="Açık paket / kurye" to="/admin/teslimat" />

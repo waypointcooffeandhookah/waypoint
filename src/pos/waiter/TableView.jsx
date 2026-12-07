@@ -15,7 +15,7 @@ import BillPanel from './BillPanel'
 
 const REFRESH_MS = 15000
 
-export default function TableView({ backend, catalog, carts, dispatchCart, staffRole = null }) {
+export default function TableView({ backend, catalog, carts, dispatchCart, staffRole = null, kitchenEnabled = true }) {
   const { tableId } = useParams()
   const cart = carts[tableId] ?? emptyCart
   const navigate = useNavigate()
@@ -139,7 +139,7 @@ export default function TableView({ backend, catalog, carts, dispatchCart, staff
       setSubmitState('idle')
       toast.success(backend.mode === 'demo'
         ? `Demo sipariş #${result.order.orderNumber} yalnızca bu tarayıcıdaki demo mutfağa düştü`
-        : `Sipariş #${result.order.order_number} mutfağa iletildi`)
+        : `Sipariş #${result.order.order_number} ${kitchenEnabled ? 'mutfağa iletildi' : 'adisyona eklendi'}`)
       setPanel('bill')
       loadBill()
     } else if (result.state === 'rejected') {
@@ -150,7 +150,7 @@ export default function TableView({ backend, catalog, carts, dispatchCart, staff
     } else {
       setSubmitState('uncertain')
     }
-  }, [backend.mode, dispatch, loadBill])
+  }, [backend.mode, dispatch, loadBill, kitchenEnabled])
 
   async function submit() {
     if (!cart.lines.length || submitState === 'sending') return
@@ -255,8 +255,8 @@ export default function TableView({ backend, catalog, carts, dispatchCart, staff
           <div className="wt-side-body">
             {panel === 'cart'
               ? <CartPanel cart={cart} dispatch={dispatch} submitState={submitState} rejectCode={rejectCode}
-                  demo={backend.mode === 'demo'} onSubmit={submit} onReconcile={reconcile} />
-              : <BillPanel bill={bill} error={billError} role={staffRole} onServe={markServed}
+                  demo={backend.mode === 'demo'} kitchenEnabled={kitchenEnabled} onSubmit={submit} onReconcile={reconcile} />
+              : <BillPanel bill={bill} error={billError} role={staffRole} kitchenEnabled={kitchenEnabled} onServe={markServed}
                   onPay={backend.recordBillPayment ? pay : null} onPayItems={backend.recordItemPayment ? payItems : null}
                   onVoid={backend.voidBillItem ? voidItem : null} voiding={voiding}
                   onClose={backend.closeBill ? closeBill : null} paying={paying} closing={closing} />}

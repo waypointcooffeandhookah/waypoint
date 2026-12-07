@@ -90,13 +90,15 @@ export function itemPaymentProblem(lines, selection, balanceCents) {
 }
 
 // Yeni (mutfak başlamamış) siparişte garson; sonrasında yalnızca Admin/Müdür, nedenle (update_order_status ile aynı).
+// Mutfak kapalıyken mutfak aşaması yoktur: garson da her siparişten nedenle kaldırabilir (void_bill_item ile aynı).
 export const VOID_ANY_STATUS_ROLES = ['admin', 'manager']
-export const canVoidLine = (line, role) => line.unpaidQuantity > 0 && line.quantity > 0 && (line.orderStatus === 'new' || VOID_ANY_STATUS_ROLES.includes(role))
+const canVoidAnyStatus = (role, kitchenEnabled) => !kitchenEnabled || VOID_ANY_STATUS_ROLES.includes(role)
+export const canVoidLine = (line, role, kitchenEnabled = true) => line.unpaidQuantity > 0 && line.quantity > 0 && (line.orderStatus === 'new' || canVoidAnyStatus(role, kitchenEnabled))
 export const voidNeedsReason = line => line.orderStatus !== 'new'
 
-export function voidProblem(line, quantity, bill, role) {
+export function voidProblem(line, quantity, bill, role, kitchenEnabled = true) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > line.quantity) return 'invalid_quantity'
-  if (line.orderStatus !== 'new' && !VOID_ANY_STATUS_ROLES.includes(role)) return 'forbidden'
+  if (line.orderStatus !== 'new' && !canVoidAnyStatus(role, kitchenEnabled)) return 'forbidden'
   if (quantity > line.unpaidQuantity) return 'item_paid'
   if (line.unitPriceCents * quantity > bill.balanceCents) return 'below_paid'
   return null

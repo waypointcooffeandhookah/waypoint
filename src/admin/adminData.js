@@ -79,7 +79,7 @@ export const centsToLira = cents => (Number(cents) / 100).toFixed(2).replace('.'
 export const tableQrUrl = (token, origin, base) => `${origin}${base}masa/${token}`
 
 export const POS_ERRORS = {
-  forbidden: 'Bu işlem için yetkiniz yok.', last_admin: 'Admin hesabının rolü değiştirilemez ve erişimi kapatılamaz.', role_not_allowed: 'Personele yalnızca Garson veya Mutfak rolü verilebilir.', invalid_name: 'Ad 1–60 karakter olmalı.', invalid_hours: 'Çalışma saatlerini kontrol edin.', invalid_settings: 'Ayarlar geçersiz.',
+  forbidden: 'Bu işlem için yetkiniz yok.', last_admin: 'Admin hesabının rolü değiştirilemez ve erişimi kapatılamaz.', role_not_allowed: 'Personele yalnızca Garson veya Mutfak rolü verilebilir.', kitchen_disabled: 'Mutfak kapalıyken Mutfak rolü verilemez. Önce Ayarlar’dan mutfağı açın.', invalid_name: 'Ad 1–60 karakter olmalı.', invalid_hours: 'Çalışma saatlerini kontrol edin.', invalid_settings: 'Ayarlar geçersiz.',
   table_not_found: 'Masa bulunamadı.', session_closed: 'Oturum zaten kapalı.',
 }
 const DB_ERRORS = { 23505: 'Bu adda bir masa zaten var. Farklı bir ad yazın.', 23514: 'Masa adı 1–40 karakter olmalı.' }

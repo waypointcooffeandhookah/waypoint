@@ -34,7 +34,7 @@ function CartLine({ line, locked, dispatch }) {
   )
 }
 
-export default function CartPanel({ cart, dispatch, submitState, rejectCode, demo, onSubmit, onReconcile }) {
+export default function CartPanel({ cart, dispatch, submitState, rejectCode, demo, kitchenEnabled = true, onSubmit, onReconcile }) {
   const locked = submitState === 'sending' || submitState === 'uncertain'
   const count = cartCount(cart)
   const total = estimateTotalCents(cart.lines)
@@ -57,14 +57,14 @@ export default function CartPanel({ cart, dispatch, submitState, rejectCode, dem
 
       <label className="input-label" htmlFor="order-note">Sipariş notu</label>
       <textarea id="order-note" className="input wt-cart-note" rows={2} maxLength={300} value={cart.note} disabled={locked}
-        placeholder="Mutfağa genel not (isteğe bağlı)" onChange={e => dispatch({ type: 'setNote', note: e.target.value })} />
+        placeholder={kitchenEnabled ? 'Mutfağa genel not (isteğe bağlı)' : 'Genel not (isteğe bağlı)'} onChange={e => dispatch({ type: 'setNote', note: e.target.value })} />
 
       {submitState === 'rejected' && (
         <p className="pos-alert" role="alert"><TriangleAlert size={16} aria-hidden="true" /> {orderErrorMessage(rejectCode)}</p>
       )}
       {submitState === 'uncertain' && (
         <div className="pos-alert pos-alert-warn" role="alert">
-          <p><TriangleAlert size={16} aria-hidden="true" /> <strong>Gönderim doğrulanamadı.</strong> Sipariş mutfağa ulaşmış olabilir. Tekrar göndermeyin; önce durumu kontrol edin.</p>
+          <p><TriangleAlert size={16} aria-hidden="true" /> <strong>Gönderim doğrulanamadı.</strong> Sipariş {kitchenEnabled ? 'mutfağa ulaşmış' : 'kaydedilmiş'} olabilir. Tekrar göndermeyin; önce durumu kontrol edin.</p>
           <button type="button" className="pos-btn pos-btn-ghost" onClick={onReconcile}>Durumu kontrol et</button>
         </div>
       )}
@@ -77,7 +77,7 @@ export default function CartPanel({ cart, dispatch, submitState, rejectCode, dem
         <button type="button" className="pos-btn pos-btn-primary wt-send" onClick={onSubmit} disabled={locked || !cart.lines.length}>
           {submitState === 'sending'
             ? <><LoaderCircle size={18} className="pos-spin" /> Gönderiliyor…</>
-            : <><Send size={18} /> {demo ? 'Demo siparişi oluştur' : 'Mutfağa gönder'}</>}
+            : <><Send size={18} /> {demo ? 'Demo siparişi oluştur' : kitchenEnabled ? 'Mutfağa gönder' : 'Siparişi kaydet'}</>}
         </button>
       </div>
     </div>

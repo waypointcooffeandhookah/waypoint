@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { supabase } from '../supabaseClient'
 import { DAYS, formToSettings, posErrorMessage, settingsToForm, validateSettingsForm } from './adminData'
+import { announceKitchenChange } from '../pos/kitchenSetting'
 
 function Toggle({ id, label, hint, checked, onChange }) {
   return (
@@ -17,19 +18,36 @@ export default function SettingsSection() {
   const [form, setForm] = useState(null)
   const [loadError, setLoadError] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [kitchen, setKitchen] = useState(null) // null: yükleniyor / sütun yok
+  const [kitchenBusy, setKitchenBusy] = useState(false)
 
   useEffect(() => {
     let active = true
     Promise.resolve(supabase.from('fulfillment_settings').select('*').eq('id', 1).single()).then(({ data, error }) => {
       if (!active) return
       if (error) setLoadError(true)
-      else setForm(settingsToForm(data))
+      else {
+        setForm(settingsToForm(data))
+        setKitchen(typeof data.kitchen_enabled === 'boolean' ? data.kitchen_enabled : null)
+      }
     })
     return () => { active = false }
   }, [])
 
   const set = (field, value) => setForm(current => ({ ...current, [field]: value }))
   const setDay = (day, value) => setForm(current => ({ ...current, days: { ...current.days, [day]: { ...current.days[day], ...value } } }))
+
+  // Mutfak ayarı anında kaydedilir (form kaydından bağımsız): kapatınca bekleyen mutfak siparişleri hazır olur.
+  async function toggleKitchen(enabled) {
+    if (!enabled && !window.confirm('Mutfak kapatılsın mı?\n\nYeni siparişler mutfağa düşmez; garson siparişi doğrudan adisyona ekler. Şu an mutfakta bekleyen siparişler "hazır" olarak işaretlenir. Mutfak hesapları mutfak ekranını kullanamaz.')) return
+    setKitchenBusy(true)
+    const { error } = await supabase.rpc('set_kitchen_enabled', { p_enabled: enabled })
+    setKitchenBusy(false)
+    if (error) return toast.error(posErrorMessage(error))
+    setKitchen(enabled)
+    announceKitchenChange(enabled)
+    toast.success(enabled ? 'Mutfak açıldı: siparişler mutfak ekranına düşer.' : 'Mutfak kapatıldı: yalnızca Garson ve Admin çalışır.')
+  }
 
   async function save(event) {
     event.preventDefault()
@@ -50,6 +68,16 @@ export default function SettingsSection() {
       {!form && !loadError && <div className="loading-screen" role="status"><div className="spinner" />Yükleniyor…</div>}
       {form && (
         <form onSubmit={save} className="ad-settings">
+          {kitchen !== null && (
+            <section className="ad-card">
+              <div className="ad-card-head"><h2>Mutfak</h2></div>
+              <Toggle id="set-kitchen" label="Mutfak ekranı kullanılıyor" checked={kitchen} onChange={value => { if (!kitchenBusy) toggleKitchen(value) }}
+                hint={kitchen
+                  ? 'Açık: siparişler mutfak ekranına düşer; mutfak hazırlar, garson servis eder (Garson · Mutfak · Admin).'
+                  : 'Kapalı: siparişler mutfağı atlar ve doğrudan adisyona eklenir; paket/kurye siparişleri teslim bekliyor olarak gelir. Yalnızca Garson ve Admin çalışır.'} />
+              <p className="pos-muted">Bu ayar hemen uygulanır; “Ayarları kaydet” gerekmez.</p>
+            </section>
+          )}
           <section className="ad-card">
             <div className="ad-card-head"><h2>Sipariş alımı</h2></div>
             <Toggle id="set-accepting" label="Sipariş alımı açık" hint="Kapalıyken müşteriler sipariş veremez; garson siparişi ve mevcut siparişler sürer." checked={form.accepting_orders} onChange={value => set('accepting_orders', value)} />

@@ -6,11 +6,13 @@ import { STATUS_LABELS, formatClock } from '../pos/messages'
 import { FULFILLMENT_LABELS } from '../pos/kitchen/kitchenOrders'
 import { startOfToday } from './adminData'
 import { useAdminSync } from './useAdminSync'
+import { useKitchenEnabled } from '../pos/kitchenSetting'
 
 const FILTERS = [['all', 'Tümü'], ['dine_in', 'Masa'], ['pickup', 'Paket'], ['delivery', 'Kurye']]
 
 // Müşteri bilgisi burada yoktur; adres ve iletişim yalnızca teslimat ekranındadır.
 export default function OrdersSection() {
+  const kitchenEnabled = useKitchenEnabled()
   const [orders, setOrders] = useState(null)
   const [error, setError] = useState(false)
   const [filter, setFilter] = useState('all')
@@ -32,7 +34,7 @@ export default function OrdersSection() {
         <h1 className="pos-title">Siparişler</h1>
         <div className="ad-head-links">
           <Link className="pos-btn pos-btn-ghost" to="/siparisler">Paket ve kurye ekranı</Link>
-          <Link className="pos-btn pos-btn-ghost" to="/mutfak">Mutfak</Link>
+          {kitchenEnabled && <Link className="pos-btn pos-btn-ghost" to="/mutfak">Mutfak</Link>}
           <Link className="pos-btn pos-btn-ghost" to="/garson">Garson</Link>
         </div>
       </div>

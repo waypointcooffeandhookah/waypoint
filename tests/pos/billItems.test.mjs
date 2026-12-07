@@ -48,6 +48,9 @@ test('kaldırma: garson yalnızca yeni siparişte; ödenmiş adet ve tahsilatın
   assert.equal(canVoidLine(tea, 'admin'), true)
   assert.equal(canVoidLine(coffee, 'waiter'), true)
   assert.equal(voidProblem(tea, 1, bill, 'waiter'), 'forbidden')
+  // Mutfak kapalıyken mutfak aşaması yoktur: garson servis edilmiş üründen de (nedenle) kaldırabilir.
+  assert.equal(canVoidLine(tea, 'waiter', false), true)
+  assert.equal(voidProblem(tea, 1, bill, 'waiter', false), null)
   assert.equal(voidProblem(tea, 3, bill, 'admin'), 'item_paid')
   assert.equal(voidProblem(tea, 2, bill, 'admin'), null)
   assert.equal(voidProblem(coffee, 1, bill, 'waiter'), 'below_paid')

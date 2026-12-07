@@ -6,6 +6,7 @@ import { loadPending, clearPending } from '../orderSubmission'
 import { orderErrorMessage } from '../messages'
 import { WAITER_ROLES } from '../backend/staffAuth'
 import { usePosSession } from '../usePosSession'
+import { useKitchenEnabled } from '../kitchenSetting'
 import PosGate from '../ui/PosGate'
 import PosHeader from '../ui/PosHeader'
 import TableGrid from './TableGrid'
@@ -25,6 +26,7 @@ export default function WaiterApp() {
   const session = usePosSession({ demoStaff: DEMO_STAFF })
   const { mode, staff, catalog, backend } = session
   const [carts, dispatchCart] = useReducer(cartsReducer, {})
+  const kitchenEnabled = useKitchenEnabled(mode === 'live' && Boolean(staff))
 
   // Önceki oturumdan kalan belirsiz gönderimleri anahtarlarıyla doğrula.
   const reconcilePending = useCallback(async () => {
@@ -59,7 +61,7 @@ export default function WaiterApp() {
         {backend && (
           <Routes>
             <Route index element={<TableGrid backend={backend} carts={carts} />} />
-            <Route path="masa/:tableId" element={<TableView backend={backend} catalog={catalog} carts={carts} dispatchCart={dispatchCart} staffRole={staff?.role ?? null} />} />
+            <Route path="masa/:tableId" element={<TableView backend={backend} catalog={catalog} carts={carts} dispatchCart={dispatchCart} staffRole={staff?.role ?? null} kitchenEnabled={kitchenEnabled} />} />
             <Route path="*" element={<Navigate to="." replace />} />
           </Routes>
         )}

@@ -152,11 +152,11 @@ function PaymentBox({ bill, lines, unallocated, busy, onPay, onPayItems, mode, s
 }
 
 // Kaldırma onayı: ürün, adet, tutar ve yeni toplam açıkça gösterilir; onaylanınca sunucuya gider.
-function VoidBox({ line, bill, role, busy, onConfirm, onCancel }) {
+function VoidBox({ line, bill, role, kitchenEnabled, busy, onConfirm, onCancel }) {
   const [quantity, setQuantity] = useState(1)
   const [reason, setReason] = useState('')
   const needsReason = voidNeedsReason(line)
-  const problem = voidProblem(line, quantity, bill, role) ?? (needsReason && !reason.trim() ? 'reason' : null)
+  const problem = voidProblem(line, quantity, bill, role, kitchenEnabled) ?? (needsReason && !reason.trim() ? 'reason' : null)
   const amount = line.unitPriceCents * quantity
   return (
     <div className="wt-void" role="group" aria-label={`${line.name} kaldır`}>
@@ -166,7 +166,7 @@ function VoidBox({ line, bill, role, busy, onConfirm, onCancel }) {
         <Stepper value={quantity} min={1} max={line.unpaidQuantity} disabled={busy} label="Kaldırılacak adet" onChange={setQuantity} />
       </div>
       <label className="wt-pay-field">
-        <span>{needsReason ? 'Neden (zorunlu: mutfak başlamış)' : 'Neden (isteğe bağlı)'}</span>
+        <span>{needsReason ? (kitchenEnabled ? 'Neden (zorunlu: mutfak başlamış)' : 'Neden (zorunlu)') : 'Neden (isteğe bağlı)'}</span>
         <input className="input wt-void-reason" maxLength={200} value={reason} disabled={busy} placeholder="ör. Yanlış ürün girildi" onChange={event => setReason(event.target.value)} />
       </label>
       <p className="wt-void-summary">
@@ -183,7 +183,7 @@ function VoidBox({ line, bill, role, busy, onConfirm, onCancel }) {
   )
 }
 
-export default function BillPanel({ bill, error, role = null, onServe, onPay, onPayItems, onVoid, onClose, paying = null, closing = false, voiding = null }) {
+export default function BillPanel({ bill, error, role = null, kitchenEnabled = true, onServe, onPay, onPayItems, onVoid, onClose, paying = null, closing = false, voiding = null }) {
   const [payMode, setPayMode] = useState('amount')
   const [voidTarget, setVoidTarget] = useState(null) // kalem kimliği
   const lines = useMemo(() => billLines(bill), [bill])
@@ -208,7 +208,7 @@ export default function BillPanel({ bill, error, role = null, onServe, onPay, on
   const blocker = closeBlocker(bill)
   const canPay = Boolean(onPay) && bill.balanceCents > 0
   const voidEnabled = Boolean(onVoid) && bill.itemOps
-  const lockedForRole = voidEnabled && lines.some(line => line.unpaidQuantity > 0 && !canVoidLine(line, role))
+  const lockedForRole = voidEnabled && lines.some(line => line.unpaidQuantity > 0 && !canVoidLine(line, role, kitchenEnabled))
 
   return (
     <div className="wt-bill">
@@ -267,7 +267,7 @@ export default function BillPanel({ bill, error, role = null, onServe, onPay, on
               {order.items.map((item, index) => {
                 const line = item.id ? lineById.get(item.id) : null
                 const removed = (item.orderedQuantity ?? item.quantity) - item.quantity
-                const removable = voidEnabled && line && canVoidLine(line, role)
+                const removable = voidEnabled && line && canVoidLine(line, role, kitchenEnabled)
                 return (
                   <li key={item.id ?? index} className={item.quantity === 0 ? 'removed' : undefined}>
                     <span className="wt-order-qty">{item.quantity === 0 ? item.orderedQuantity : item.quantity}×</span>
@@ -287,7 +287,7 @@ export default function BillPanel({ bill, error, role = null, onServe, onPay, on
                       </button>
                     )}
                     {removable && voidTarget === item.id && (
-                      <VoidBox key={`${item.id}:${item.quantity}:${line.paidQuantity}`} line={line} bill={bill} role={role} busy={voiding === item.id}
+                      <VoidBox key={`${item.id}:${item.quantity}:${line.paidQuantity}`} line={line} bill={bill} role={role} kitchenEnabled={kitchenEnabled} busy={voiding === item.id}
                         onCancel={() => setVoidTarget(null)}
                         onConfirm={(quantity, reason) => onVoid(line, quantity, reason, () => setVoidTarget(null))} />
                     )}
